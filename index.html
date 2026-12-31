@@ -9,7 +9,7 @@
 </head>
 <body>
 <title>STARLAB Shuttle Re-Entry</title>
-<meta name="claude:search" content="An interactive Space Shuttle re-entry analysis for AP Physics students. Students build a free-body diagram, write Python to compute gravity, drag, lift, g-load and heating from flight data, integrate the flight interval by interval, fly their model on a 3D test bench with force arrows, and export a one-page engineering brief. Includes a password-protected teacher answer key.">
+<meta name="claude:search" content="An interactive Space Shuttle re-entry analysis for AP Physics students. Students build a free-body diagram, write Python to compute gravity, drag, lift, g-load and heating from flight data, integrate the flight interval by interval, fly their model on a 3D test bench with force arrows, land the Orbiter in a 3D landing simulator with changing weather and runways, and export a one-page engineering brief. A five-minute briefing video with chapter buttons opens the overview. Includes a password-protected teacher answer key.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -648,6 +648,11 @@ span.CodeMirror-selectedtext { background: none; }
 
 .top .who input.per{width:70px}
 .ovpane{padding:clamp(20px,3vw,36px);background:var(--bg);min-height:100%}
+.ovpane .brief{grid-template-columns:minmax(0,1fr);gap:0;margin:0 0 22px;padding-bottom:22px}
+.ovpane .binfo h3{margin:14px 0 4px}
+.ovpane .binfo>.ap{margin:0 0 10px}
+.ovpane .chapters{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+.chapters button{cursor:pointer}
 .ovtop{display:flex;gap:16px;align-items:center;background:var(--navy);color:#fff;border-radius:12px;padding:16px 18px;border-bottom:4px solid #d71920}
 .ovtop svg{width:96px;height:96px;flex:none}
 .ovtop b{display:block;font:700 20px "Space Grotesk",Inter,system-ui,sans-serif}
@@ -660,6 +665,60 @@ span.CodeMirror-selectedtext { background: none; }
 .badge.on{border-style:solid;background:var(--panel)}
 .badge:not(.on) svg{opacity:.3;filter:grayscale(1)}
 .scroll{overflow-x:auto;max-width:100%}
+.landpane{display:grid;grid-template-rows:auto auto;background:#000;min-height:100%;align-content:start}
+.lstage{position:relative;height:clamp(380px,70vh,780px);background:#05070c;outline:none}
+.lstage:fullscreen{height:100%;width:100%}
+.lstage canvas.gl,.lstage canvas.hud{position:absolute;inset:0;width:100%;height:100%;display:block}
+.lstage canvas.hud{pointer-events:none;filter:drop-shadow(0 0 1.5px rgba(0,0,0,.95))}
+.lover{position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 30%,#141a26,#05070c 70%);overflow:auto}
+.lover>div{max-width:680px;width:100%}
+.lover h3{font-size:22px;margin:0 0 10px}
+.profsvg{width:100%;height:auto;display:block;margin:6px 0 12px;font-family:Inter,system-ui,sans-serif}
+.fsbtn{position:absolute;right:12px;bottom:12px;z-index:3;min-height:36px;font-size:13px;background:rgba(17,17,17,.85)}
+.scard{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px;margin:16px 0}
+.scard-h{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.scard-h b{display:block;font:700 22px "JetBrains Mono",ui-monospace,monospace;letter-spacing:.04em}
+.dtag{background:var(--cobalt);color:#fff;border-radius:99px;padding:4px 12px;font-size:13px;font-weight:700}
+.scard dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:12px 0 4px;font-size:14px}
+.scard dt{color:var(--muted)}
+.scard dd{margin:0}
+.scrow{margin-top:10px}
+.sel{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;margin:8px 0}
+.sel select,.codein,.pred input{min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 10px;font:16px Inter,system-ui,sans-serif}
+.codein::placeholder{text-transform:none;font-family:Inter,system-ui,sans-serif}
+.codein{width:13em;text-transform:uppercase;font-family:"JetBrains Mono",ui-monospace,monospace}
+.pred{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;background:var(--panel2);font-size:14.5px}
+.pred.ok{border-color:color-mix(in srgb,var(--ok) 60%,transparent)}
+.pred .in{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.pred input{width:8em}
+.pred .u{color:var(--muted);font-size:14px;min-width:2.5em}
+.okm{color:var(--ok);font-weight:700;font-size:14px}
+.pmsg{font-size:13.5px;color:var(--bad);margin-top:6px}
+.pmsg:empty{display:none}
+details.ref>table.keys{width:calc(100% - 28px)}
+table.keys{width:100%;border-collapse:collapse;font-size:14px;margin:4px 0 8px}
+table.keys td{padding:5px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+table.keys td:first-child{white-space:nowrap;width:1%;padding-right:12px}
+kbd{display:inline-block;min-width:1.6em;text-align:center;border:1px solid #444;border-bottom-width:2px;border-radius:5px;padding:0 5px;font:600 12.5px "JetBrains Mono",ui-monospace,monospace;background:#151515;color:#eee}
+.bestro{margin:8px 0 10px}
+.bestro span{display:inline}
+.debrief{background:var(--panel);border-top:1px solid var(--line);padding:18px clamp(16px,2vw,28px) 28px}
+.dbh{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.dbh h3{font-size:24px;margin:4px 0 0}
+.scorebig{font:700 56px/1 "Space Grotesk",Inter,system-ui,sans-serif}
+.scorebig small{font-size:20px;color:var(--muted)}
+.scorebig.ok{color:var(--ok)}.scorebig.no{color:var(--bad)}
+.dbgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:14px}
+.dbgrid h4{margin:16px 0 6px;font-size:15px}
+.dbgrid table.data{width:100%}
+tr.pen td{color:var(--bad)}
+canvas.dchart{width:100%;height:240px;display:block}
+.evs{list-style:none;padding:0;margin:0;font-size:13.5px;max-height:220px;overflow:auto}
+.evs li{padding:4px 0;border-bottom:1px solid var(--line);display:flex;gap:10px}
+.evs li span{color:var(--muted);font-family:"JetBrains Mono",ui-monospace,monospace;min-width:3.2em}
+.evs li.bad,.evs li.crash{color:var(--bad)}.evs li.warn{color:#f7c948}.evs li.ok,.evs li.td{color:var(--ok)}
+@media(max-width:1100px){.dbgrid{grid-template-columns:minmax(0,1fr)}}
+
 details.ref{margin:18px 0 4px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 details.ref>summary{cursor:pointer;padding:12px 14px;font-weight:600;min-height:44px;list-style-position:inside}
 details.ref>summary:hover{color:var(--cobalt)}
@@ -1071,6 +1130,7 @@ span.CodeMirror-selectedtext { background: none; }
 <script src="mission.js"></script>
 <script src="teacher-key.js"></script>
 <script src="sims.js"></script>
+<script src="landing.js"></script>
 <script src="app.js"></script>
 
 </body>

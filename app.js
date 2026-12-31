@@ -8,7 +8,7 @@ const RED = '#d71920';
 
 /* ───────── state ───────── */
 const KEY = 'starlab-reentry-v1';
-const blank = () => ({ name:'', period:'', code:{}, passed:[], fails:{}, hints:{}, hintNotes:{}, written:{}, fbd:{}, bench:{}, brief:{ a:{}, scores:{}, done:false }, ach:{}, unsaved:0, lastSaved:0, updated:0 });
+const blank = () => ({ name:'', period:'', code:{}, passed:[], fails:{}, hints:{}, hintNotes:{}, written:{}, fbd:{}, bench:{}, brief:{ a:{}, scores:{}, done:false }, land:{}, ach:{}, unsaved:0, lastSaved:0, updated:0 });
 let S = blank();
 try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(blank(), JSON.parse(raw)); } catch(e) {}
 let dbDoc = null, dbTimer = 0, dbBusy = false, dbAgain = false;
@@ -42,6 +42,9 @@ async function pushDb(){
 const passed = i => !!S.passed[i];
 const allSteps = () => M.steps.every((_, i) => passed(i));
 const benchPassed = () => !!S.bench.passed;
+let teacherMode = false; try { teacherMode = sessionStorage.getItem('starlab-reentry-tm') === '1'; } catch(e) {}
+function setTeacherMode(on){ teacherMode = on; try { on ? sessionStorage.setItem('starlab-reentry-tm', '1') : sessionStorage.removeItem('starlab-reentry-tm'); } catch(e) {} }
+const preview = () => teacherMode && !benchPassed();
 const codeOf = i => (S.code[i] != null) ? S.code[i] : M.steps[i].starter;
 
 /* ───────── badges ───────── */
@@ -53,6 +56,8 @@ const BADGES = [
   { id:'integrator', name:'Integrator', desc:'Integrated the flight to within 1% of the real range', g:'M-11 8C-6 8-6-8 0-8s6 16 11 16' },
   { id:'heat', name:'Heat Shield', desc:'Found the nose temperature at peak heating', g:'M0-12c6 6 6 10 0 14-6-4-6-8 0-14zM-8 9h16' },
   { id:'flight', name:'Flight Test', desc:'Verified the model on the test bench', g:'M0-13l4 9h9l-7 6 3 10-9-6-9 6 3-10-7-6h9z' },
+  { id:'lander', name:'Wheel Stop', desc:'Landed the Orbiter safely in the simulator', g:'M-12 6h24M-8 6l3-9h10l3 9M-6 10a2 2 0 1 0 .1 0M6 10a2 2 0 1 0 .1 0' },
+  { id:'ace', name:'Commander', desc:'Scored 90+ on a Commander-level landing', g:'M-12-4l6 4 6-10 6 10 6-4-3 12h-18z' },
   { id:'patch', name:'Mission Patch', desc:'Submitted the engineering brief', g:'M0-12a12 12 0 1 0 .1 0' },
 ];
 const STEP_BADGE = { 0:'fbd', 3:'brick', 4:'claim', 5:'apparent', 6:'integrator', 8:'heat' };
@@ -131,6 +136,7 @@ function sections(){
   const s = [{ k: 'overview', label: 'Overview', ok: true }];
   M.steps.forEach((st, i) => s.push({ k: 's' + (i + 1), label: String(i + 1), title: st.title, ok: i === 0 || passed(i - 1), passed: passed(i) }));
   s.push({ k: 'bench', label: 'Test bench', ok: allSteps(), passed: benchPassed() });
+  s.push({ k: 'land', label: 'Landing', title: 'Landing simulator', ok: benchPassed() || teacherMode, passed: !!(S.land && S.land.best && S.land.best.ok) });
   s.push({ k: 'brief', label: 'Engineering brief', ok: allSteps() && benchPassed(), passed: !!S.brief.done });
   return s;
 }
@@ -148,6 +154,7 @@ function route(){
   if (cur.k === 'overview') renderOverview();
   else if (cur.k === 'bench') renderBench();
   else if (cur.k === 'brief') renderBrief();
+  else if (cur.k === 'land') renderLanding();
   else renderStep(+cur.k.slice(1) - 1);
   window.scrollTo(0, 0);
 }
@@ -181,14 +188,20 @@ function renderOverview(){
     <p>Where does it go? Not mostly into friction, as people often say. A <b>shock wave</b> forms in front of the Shuttle, and air slamming through it is compressed and heated to thousands of degrees. That hot gas heats the vehicle, and the Shuttle's drag carries the energy away into the atmosphere.</p>
     <p>To fly that energy off, the Shuttle pitched its nose up 40° and glided on its broad belly. This is <b>lifting re-entry</b>: it banked back and forth to control its descent over about 45 minutes and more than 6,400 km.</p>
     <h3>What you'll do</h3>
-    <ol><li>Build the free-body diagram.</li><li>Calculate gravity, drag and lift from real-profile flight data.</li><li>Test a famous claim: is drag really the dominant force?</li><li>Find the g-load the crew actually feels.</li><li>Integrate the flight interval by interval and check it against NASA's trajectory figure.</li><li>Calculate the heating, then the temperature of the heat shield.</li><li>Fly your model on the 3D test bench and write an engineering brief.</li></ol>
+    <ol><li>Build the free-body diagram.</li><li>Calculate gravity, drag and lift from real-profile flight data.</li><li>Test a famous claim: is drag really the dominant force?</li><li>Find the g-load the crew actually feels.</li><li>Integrate the flight interval by interval and check it against NASA's trajectory figure.</li><li>Calculate the heating, then the temperature of the heat shield.</li><li>Fly your model on the 3D test bench and write an engineering brief.</li><li>Then land the Orbiter yourself in the 3D landing simulator, in conditions that change every flight.</li></ol>
     <div class="row" style="margin-top:16px"><button class="btn primary" id="startBtn">${first ? (first.k === 's1' ? 'Start step 1' : 'Continue: ' + (first.title || first.label)) : 'Review your work'}</button></div>`;
   $('#startBtn').onclick = () => go(first ? first.k : 's1');
   const got = Object.keys(S.ach).length;
-  $('#pane').innerHTML = `<div class="ovpane"><div class="ovtop">${patchSVG(!!S.brief.done)}<div><b>${S.brief.done ? 'Mission complete' : 'Earn the mission patch'}</b><span>${S.brief.done ? 'Your brief and badges are saved.' : 'Complete all nine steps, pass the flight test, and submit your engineering brief.'}</span></div></div>
+  $('#pane').innerHTML = `<div class="ovpane"><div class="brief" id="briefing"><div class="bvid"><video id="bVideo" controls preload="metadata" playsinline poster="media/reentry-briefing-poster.jpg"><source src="media/reentry-briefing.mp4" type="video/mp4">Your browser can't play this video.</video></div>
+    <div class="binfo"><h3>Mission briefing <span class="ap">5 min</span></h3><p class="ap">A tour of every step and the physics behind it, ending with the landing simulator. Watch it first, or jump to a step.</p>
+    <ol class="chapters" id="chapters"><li><button type="button" data-t="0"><span class="ct">0:00</span><span><b>Intro</b>One shot at the runway</span></button></li><li><button type="button" data-t="13"><span class="ct">0:13</span><span><b>Flight data</b>Nine snapshots</span></button></li><li><button type="button" data-t="40"><span class="ct">0:40</span><span><b>1 · Free-body diagram</b>Where is it going?</span></button></li><li><button type="button" data-t="67"><span class="ct">1:07</span><span><b>2 · Gravity</b>How far from Earth?</span></button></li><li><button type="button" data-t="81"><span class="ct">1:21</span><span><b>3 · Drag</b>Two changes at once</span></button></li><li><button type="button" data-t="108"><span class="ct">1:48</span><span><b>4 · Lift and L/D</b>The missing side</span></button></li><li><button type="button" data-t="133"><span class="ct">2:13</span><span><b>5 · Test the claim</b>Does drag dominate?</span></button></li><li><button type="button" data-t="162"><span class="ct">2:42</span><span><b>6 · What the crew feels</b>Apparent weight</span></button></li><li><button type="button" data-t="189"><span class="ct">3:09</span><span><b>7 · Integrate the flight</b>Eight gaps in the record</span></button></li><li><button type="button" data-t="216"><span class="ct">3:36</span><span><b>8 · Heating rate</b>Why the nose glows</span></button></li><li><button type="button" data-t="240"><span class="ct">4:00</span><span><b>9 · Heat shield</b>Can the material take it?</span></button></li><li><button type="button" data-t="270"><span class="ct">4:30</span><span><b>Engineering brief</b>Make your case</span></button></li><li><button type="button" data-t="283"><span class="ct">4:43</span><span><b>Landing simulator</b>No go-around</span></button></li></ol></div></div><div class="ovtop">${patchSVG(!!S.brief.done)}<div><b>${S.brief.done ? 'Mission complete' : 'Earn the mission patch'}</b><span>${S.brief.done ? 'Your brief and badges are saved.' : 'Complete all nine steps, pass the flight test, and submit your engineering brief.'}</span></div></div>
     <h3>Badges <span class="ap">${got} of ${BADGES.length}</span></h3>
     <div class="badges">${BADGES.map(b => `<div class="badge ${S.ach[b.id] ? 'on' : ''}">${badgeSVG(b, !!S.ach[b.id])}<div><b>${b.name}</b>${b.desc}</div></div>`).join('')}</div>
 </div>`;
+  { const v = $('#bVideo'), btns = [...document.querySelectorAll('#chapters button')];
+    const mark = () => { const t = v.currentTime; let k = 0; btns.forEach((b, i) => { if (t >= +b.dataset.t - 0.25) k = i; }); btns.forEach((b, i) => b.classList.toggle('on', i === k && (t > 0 || !v.paused))); };
+    btns.forEach(b => b.onclick = () => { v.currentTime = +b.dataset.t; const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); mark(); });
+    v.addEventListener('timeupdate', mark); v.addEventListener('seeked', mark); }
 }
 
 /* ───────── FBD builder ───────── */
@@ -396,10 +409,185 @@ function renderBench(){
   pyReady.then(() => { if (view.sec === 'bench') load(); });
 }
 
+/* ───────── landing simulator ───────── */
+const LND = window.LANDING;
+function landState(){
+  S.land = Object.assign({ pred: {}, code: '', diff: 'pilot', start: 'hac', units: 'shuttle', invert: false, guidance: true, autoSB: true, wind: true, log: [], best: null }, S.land || {});
+  return S.land;
+}
+const predKey = (sc, id) => (id === 'p1' || id === 'p2') ? id : sc.code + ':' + id;
+const PROFILE_SVG = `<svg viewBox="0 0 640 230" class="profsvg" role="img" aria-label="Side view of the Shuttle approach: heading alignment circle, 20 degree outer glideslope, preflare, 1.5 degree inner glideslope, touchdown">
+<defs><marker id="pa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5 0 10z" fill="#ff3b42"/></marker></defs>
+<line x1="20" y1="200" x2="630" y2="200" stroke="#555"/><rect x="520" y="196" width="100" height="6" fill="#777"/><text x="570" y="220" fill="#aaa" font-size="11" text-anchor="middle">runway</text>
+<path d="M40 30 C80 45 100 60 130 62" fill="none" stroke="#888" stroke-width="2.5" stroke-dasharray="5 5"/><text x="40" y="22" fill="#ddd" font-size="12">HAC: a big circling turn to line up</text>
+<path d="M130 62 L390 157" fill="none" stroke="#ff3b42" stroke-width="3"/><text x="215" y="86" fill="#ff3b42" font-size="13" font-weight="700">20° outer glideslope</text><text x="215" y="102" fill="#aaa" font-size="11">~300 KEAS, falling ~10,000 ft/min</text>
+<path d="M390 157 Q440 182 500 190" fill="none" stroke="#fff" stroke-width="3"/><text x="395" y="138" fill="#fff" font-size="12" font-weight="700">preflare</text><text x="395" y="152" fill="#aaa" font-size="11">2,000 ft</text>
+<path d="M500 190 L560 196" fill="none" stroke="#6dff9a" stroke-width="3" marker-end="url(#pa)"/><text x="470" y="178" fill="#6dff9a" font-size="12" font-weight="700">1.5°</text>
+<circle cx="130" cy="62" r="4" fill="#fff"/><text x="122" y="80" fill="#aaa" font-size="11" text-anchor="end">12,000 ft</text>
+<text x="560" y="186" fill="#ddd" font-size="11" text-anchor="middle">touch down 195 KEAS</text>
+</svg>`;
+function renderLanding(){
+  const Ls = landState();
+  if (!LND.validCode(Ls.code)){ Ls.code = LND.randomCode(Ls.diff); save(); }
+  const sc = LND.makeScenario(Ls.code, Ls.start), D = LND.describe(sc), P = LND.predictions(sc);
+  const isOk = p => !!(Ls.pred[predKey(sc, p.id)] || {}).ok;
+  const allOk = () => preview() || P.every(isOk);
+  const diffName = { cadet: 'Cadet', pilot: 'Pilot', commander: 'Commander' };
+  $('#lesson').innerHTML = `<div class="kicker">${preview() ? 'Landing simulator · teacher preview' : 'Landing simulator · unlocked by your flight test'}</div>${preview() ? '<div class="verdict ok"><b>Teacher preview</b>Unlocked with the teacher password for this tab. Predictions are optional, and your landings are not saved or counted toward badges. Lock the key to end the preview.</div>' : ''}<h2>Bring it home</h2>
+    <p>The Orbiter lands as a glider, with no engines and no second try. It flies a <b>heading alignment circle (HAC)</b> to line up with the runway, then dives down a <b>20° outer glideslope</b> at about 300 KEAS (knots equivalent airspeed, explained below). At 2,000 ft it pulls up in a <b>preflare</b>, settles onto a shallow <b>1.5° inner glideslope</b>, lowers the gear at 300 ft and touches down at about <b>195 knots</b>.</p>
+    <div class="scard"><div class="scard-h"><div><span class="ap">Scenario</span><b id="scCode">${esc(sc.code)}</b></div><span class="dtag">${diffName[sc.diff]}</span></div>
+      <dl>${[['Runway', D.runway], ['Site', D.site], ['Surface wind', D.wind + (D.windSplit ? ` (${D.windSplit})` : '')], ['Winds aloft', D.aloft], ['Sky', D.sky], ['Air', D.turb + (D.shear ? '. ' + D.shear : '')], ['Field', D.field], ['Vehicle', D.vehicle], ['Start', D.start]].map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+      <div class="row scrow"><label class="sel">Level <select id="lDiff">${['cadet', 'pilot', 'commander'].map(d => `<option value="${d}" ${Ls.diff === d ? 'selected' : ''}>${diffName[d]}</option>`).join('')}</select></label>
+        <label class="sel">Start <select id="lStart"><option value="hac" ${Ls.start === 'hac' ? 'selected' : ''}>HAC (full approach)</option><option value="final" ${Ls.start === 'final' ? 'selected' : ''}>Final only (practice)</option></select></label>
+        <button class="btn" id="lNew">New scenario</button></div>
+      <form class="row scrow" id="lCodeF"><input id="lCode" class="codein" placeholder="Scenario code, e.g. P-4K7Q" maxlength="6" autocomplete="off" aria-label="Scenario code"><button class="btn" type="submit">Load code</button></form>
+      <div class="ap" id="lCodeMsg">Share a code so the whole class flies the same conditions.</div></div>
+    <h3>Before you fly: predict</h3><p class="ap">Use the physics you've practiced. You'll compare these with what actually happens. Predictions 3 to 5 change with each scenario.</p>
+    <div id="preds">${P.map((p, k) => { const r = Ls.pred[predKey(sc, p.id)] || {}; return `<div class="pred ${r.ok ? 'ok' : ''}" id="pr_${p.id}"><div><b>${k + 1}.</b> ${p.q}</div>
+      <form class="in" data-p="${p.id}"><input type="text" inputmode="decimal" id="pi_${p.id}" value="${esc(r.val ?? '')}" aria-label="Prediction ${k + 1}" ${r.ok ? 'readonly' : ''}><span class="u">${p.unit}</span>${r.ok ? '<span class="okm">✓ Correct</span>' : '<button class="btn" type="submit">Check</button>'}</form>
+      <div class="pmsg" id="pm_${p.id}">${!r.ok && (r.tries || 0) >= 2 ? esc(p.hint) : ''}</div></div>`; }).join('')}</div>
+    <div class="row" style="margin-top:14px"><button class="btn primary" id="lFly" ${allOk() ? '' : 'disabled'}>Fly this scenario</button><button class="btn" id="lDemo">Watch the autopilot</button></div>
+    <div class="ap" id="lFlyMsg">${allOk() ? 'Click Fly, then use the keyboard. Press P to pause.' : 'Answer all five predictions to unlock the flight.'}</div>
+    <details class="ref" open><summary>Controls</summary><table class="keys"><tbody>
+      <tr><td><kbd>↓</kbd> / <kbd>S</kbd></td><td>Nose up (pull back)</td></tr><tr><td><kbd>↑</kbd> / <kbd>W</kbd></td><td>Nose down (push)</td></tr>
+      <tr><td><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd></td><td>Roll left / right (steer on the runway)</td></tr>
+      <tr><td><kbd>Shift</kbd></td><td>Hold for fine control</td></tr><tr><td><kbd>Q</kbd> / <kbd>E</kbd></td><td>Speedbrake close / open (switches to manual)</td></tr><tr><td><kbd>X</kbd></td><td>Speedbrake auto on/off</td></tr>
+      <tr><td><kbd>G</kbd></td><td>Gear down (about 300 ft; takes 6 s; can't be raised)</td></tr><tr><td><kbd>C</kbd></td><td>Drag chute after touchdown (below 230 KEAS); press again below 60 KEAS to jettison</td></tr>
+      <tr><td><kbd>Space</kbd></td><td>Brakes (hold; below 140 kt)</td></tr><tr><td><kbd>V</kbd></td><td>View: cockpit, HUD only, chase</td></tr><tr><td><kbd>P</kbd></td><td>Pause</td></tr></tbody></table>
+      <p class="ap"><b>How to fly it:</b> keep the circle (where you're going) on the diamond (where guidance wants you). Pull the nose up gently for the preflare at about 2,000 ft. The PAPI lights left of the runway show four whites if you're high and four reds if low. On short final, the white lights on a post should line up with the red bar behind them.</p></details>
+    <details class="ref" open><summary>Reading the speeds and the HUD</summary>
+      <p><b>KEAS</b> means <b>knots equivalent airspeed</b>. Pilots and the real Shuttle used it, so the HUD does too.</p>
+      <ul><li>A <b>knot</b> is one nautical mile per hour: <b>1 kt = 0.514 m/s</b>, so 195 kt ≈ 100 m/s and 300 kt ≈ 154 m/s.</li>
+      <li><b>Equivalent airspeed</b> is the speed that would give the same ½ρv² at sea-level density: v<sub>EAS</sub> = v<sub>true</sub> √(ρ / 1.225). Lift and drag both depend on ½ρv², so EAS is the speed the wings "feel." That's why the Shuttle uses the same targets (300 KEAS on the glideslope, 195 KEAS at touchdown) at any altitude, temperature or runway.</li>
+      <li>In thinner air the <b>true airspeed</b> is higher than the EAS. 2,000 m above the runway, 300 KEAS is about 170–190 m/s true, depending on the field. Prediction 4 is a true airspeed, so it changes with each field's air density.</li></ul>
+      <table class="keys"><tbody>
+      <tr><td>KEAS</td><td>Equivalent airspeed in knots (left box)</td></tr>
+      <tr><td>KGS</td><td>Ground speed in knots: your speed over the runway. Tyre limit 225 KGS.</td></tr>
+      <tr><td>ft · R</td><td>Height above the runway in feet (right box). R means the radar altimeter is measuring.</td></tr>
+      <tr><td>fpm</td><td>Climb or descent rate in feet per minute (1,000 fpm ≈ 5.1 m/s)</td></tr>
+      <tr><td>G</td><td>Load factor: lift ÷ weight, what the crew feels</td></tr>
+      <tr><td>SB 40 AUTO</td><td>Speedbrake 40% open, on automatic (MAN = you control it)</td></tr>
+      <tr><td>RNG 4.0 NM</td><td>Distance to the runway threshold in nautical miles (1 NM = 1.852 km)</td></tr>
+      <tr><td>HAC 120°</td><td>Mode, then degrees of turn left on the HAC. Later modes: OGS (outer glideslope), PREFLARE, IGS (inner glideslope), FLARE, ROLLOUT.</td></tr>
+      <tr><td>○ with wings</td><td>Flight-path marker: where you're actually going</td></tr>
+      <tr><td>◇</td><td>Guidance diamond: where you should be going. Keep the circle on it.</td></tr>
+      <tr><td>— —</td><td>Short marks at the centre: where the nose is pointing</td></tr>
+      </tbody></table>
+      <p class="ap">Prefer metric? Switch the HUD to SI units under Settings.</p></details>
+    <details class="ref"><summary>Settings</summary>
+      <label class="sel">HUD units <select id="lUnits"><option value="shuttle" ${Ls.units !== 'si' ? 'selected' : ''}>Shuttle (KEAS, feet)</option><option value="si" ${Ls.units === 'si' ? 'selected' : ''}>SI (m/s, metres)</option></select></label>
+      <label class="tog"><input type="checkbox" id="lGuid" ${Ls.guidance ? 'checked' : ''}> Show the guidance diamond</label>
+      <label class="tog"><input type="checkbox" id="lAuto" ${Ls.autoSB ? 'checked' : ''}> Start with the speedbrake on auto</label>
+      <label class="tog"><input type="checkbox" id="lWind" ${Ls.wind ? 'checked' : ''}> Show the wind on the HUD</label>
+      <label class="tog"><input type="checkbox" id="lInv" ${Ls.invert ? 'checked' : ''}> Invert pitch (↑ = nose up)</label></details>
+    <h3>Your landings</h3><div id="lLog">${landLogHTML()}</div>`;
+  $('#pane').innerHTML = `<div class="landpane"><div class="lstage" id="lstage" tabindex="0" aria-label="Landing simulator view"><div class="lover" id="lover"><div><h3>Approach and landing</h3>${PROFILE_SVG}<p class="ap">${allOk() ? 'Ready when you are: press <b>Fly this scenario</b>.' : 'Make your predictions, then fly. Or watch the autopilot fly this scenario first.'} You need a keyboard.</p></div></div><button class="btn fsbtn" id="lFs" title="Full screen">⛶ Full screen</button></div><div class="debrief" id="debrief" hidden></div></div>`;
+  // events
+  const reload = () => { refreshTabs(); renderLanding(); };
+  $('#lDiff').onchange = e => { Ls.diff = e.target.value; Ls.code = LND.randomCode(Ls.diff); save(); reload(); };
+  $('#lStart').onchange = e => { Ls.start = e.target.value; save(); reload(); };
+  $('#lNew').onclick = () => { Ls.code = LND.randomCode(Ls.diff); save(); reload(); };
+  $('#lCodeF').onsubmit = e => { e.preventDefault(); const c = $('#lCode').value.toUpperCase().trim(); if (!LND.validCode(c)){ $('#lCodeMsg').textContent = 'Codes look like P-4K7Q: C, P or X, a dash, then four letters or numbers.'; return; } Ls.code = c; Ls.diff = { C: 'cadet', P: 'pilot', X: 'commander' }[c[0]]; save(); reload(); };
+  document.querySelectorAll('#preds form').forEach(f => f.onsubmit = e => {
+    e.preventDefault(); const id = f.dataset.p, p = P.find(x => x.id === id), k = predKey(sc, id);
+    const r = Ls.pred[k] = Ls.pred[k] || { tries: 0 }; r.val = $('#pi_' + id).value.trim(); if (!r.val) return;
+    if (LND.checkPrediction(p, r.val)){ r.ok = true; save(); const pos = window.scrollY; renderLanding(); window.scrollTo(0, pos); if (allOk()) toast(badgeSVG(BADGES.find(b => b.id === 'lander'), true), 'Cleared to fly', 'All predictions checked. Press Fly this scenario.'); return; }
+    r.tries = (r.tries || 0) + 1; save();
+    $('#pm_' + id).textContent = r.tries >= 2 ? p.hint : 'Not within tolerance. Check your units and your calculator mode (degrees).';
+  });
+  const set = (id, key, prop = 'checked') => { $(id).onchange = e => { Ls[key] = e.target[prop]; save(); }; };
+  set('#lGuid', 'guidance'); set('#lAuto', 'autoSB'); set('#lWind', 'wind'); set('#lInv', 'invert'); $('#lUnits').onchange = e => { Ls.units = e.target.value; save(); };
+  $('#lFs').onclick = () => { const el = $('#lstage'); (el.requestFullscreen ? el.requestFullscreen() : Promise.reject()).catch(() => { $('#lFs').textContent = 'Full screen not allowed here'; }); el.focus(); };
+  $('#lFly').onclick = () => startFlight(sc, false);
+  $('#lDemo').onclick = () => startFlight(sc, true);
+}
+function landLogHTML(){
+  const Ls = landState();
+  if (!Ls.log.length) return '<p class="ap">No landings yet.</p>';
+  const b = Ls.best;
+  return `${b ? `<div class="ro bestro"><span>Best landing</span><b>${b.total}/100</b> <span>${esc(b.rating)} · ${esc(b.code)} · ${esc(b.rwy)}</span></div>` : ''}
+  <div class="scroll"><table class="data small"><thead><tr><th>Scenario</th><th>Score</th><th>Sink</th><th>KEAS</th><th>Result</th></tr></thead><tbody>${Ls.log.slice(-8).reverse().map(r => `<tr><td>${esc(r.code)}</td><td>${r.total}</td><td>${r.sink != null ? r.sink.toFixed(1) + ' ft/s' : '—'}</td><td>${r.keas != null ? Math.round(r.keas) : '—'}</td><td>${esc(r.rating.split(':')[0])}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function startFlight(sc, demo){
+  const Ls = landState();
+  if (sim){ sim.dispose(); sim = null; }
+  const stage = $('#lstage'); $('#lover') && $('#lover').remove(); $('#debrief').hidden = true;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  stage.focus();
+  try {
+    sim = LND.mount(stage, LND.makeScenario(sc.code, Ls.start), { demo, units: Ls.units, invert: Ls.invert, guidance: Ls.guidance, autoSB: Ls.autoSB, showWind: Ls.wind,
+      onDone: s => landingDone(s, demo) });
+  } catch (e){
+    stage.insertAdjacentHTML('beforeend', `<div class="lover"><div><h3>3D view unavailable</h3><p class="ap">This browser couldn't start WebGL, which the simulator needs. Try Chrome with hardware acceleration on.</p></div></div>`);
+  }
+  $('#lFlyMsg').textContent = demo ? 'Autopilot flying. Press V to change the view, P to pause.' : 'Flying. Press P to pause, V to change the view.';
+}
+function landingDone(s, demo){
+  if (view.sec !== 'land') return;
+  const Ls = landState(), r = LND.score(s), td = r.td, sc = s.sc, K = LND.constants;
+  if (!demo && !preview()){
+    const row = { code: sc.code, diff: sc.diff, rwy: `${sc.site.short} ${sc.rwy}`, total: r.total, rating: r.rating, ok: r.ok, sink: td ? td.sink / K.FT : null, keas: td ? td.eas / K.KT : null, dist: td ? td.s / K.FT : null, when: Date.now() };
+    Ls.log.push(row); if (Ls.log.length > 30) Ls.log.shift();
+    if (!Ls.best || r.total > Ls.best.total) Ls.best = row;
+    save();
+    if (r.ok) award('lander');
+    if (r.ok && r.total >= 90 && sc.diff === 'commander') award('ace');
+    refreshTabs(); $('#lLog').innerHTML = landLogHTML();
+  }
+  // predicted vs actual
+  const rec = s.rec, P = LND.predictions(sc), ans = id => P.find(p => p.id === id).ans;
+  const ogs = rec.t.map((_, i) => i).filter(i => rec.mode[i] === 'OGS' && rec.h[i] > 900 && rec.h[i] < 3000);
+  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const gOgs = avg(ogs.map(i => -rec.gam[i])), sOgs = avg(ogs.map(i => -rec.vy[i]));
+  const f = (x, n = 1, u = '') => x == null || !isFinite(x) ? '—' : x.toFixed(n) + u;
+  const cmp = [
+    ['Glide angle on the outer glideslope', '20° (needs L/D ≈ ' + ans('p2').toFixed(2) + '; clean L/D gives ' + ans('p1').toFixed(1) + '°)', f(gOgs, 1, '°')],
+    ['Descent rate on the outer glideslope', f(ans('p3'), 0, ' m/s'), f(sOgs, 0, ' m/s')],
+    ['Touchdown true airspeed', f(ans('p4'), 0, ' m/s'), td ? f(td.tas, 0, ' m/s') : '—'],
+    ['Touchdown ground speed', f(ans('p5'), 0, ' m/s'), td ? f(td.gs, 0, ' m/s') : '—'],
+  ];
+  const deb = $('#debrief'); deb.hidden = false;
+  deb.innerHTML = `<div class="dbh"><div><div class="kicker">${demo ? 'Autopilot demo' : 'Debrief'} · ${esc(sc.code)}</div><h3>${esc(r.rating)}</h3></div><div class="scorebig ${r.ok ? 'ok' : 'no'}">${r.total}<small>/100</small></div></div>
+    <div class="dbgrid"><div><table class="data small"><thead><tr><th>Item</th><th>Result</th><th>Points</th></tr></thead><tbody>${r.items.map(([n, v, p, m]) => `<tr><td>${esc(n)}</td><td>${esc(v)}</td><td>${p}/${m}</td></tr>`).join('')}${(r.pen || []).map(([n, p]) => `<tr class="pen"><td colspan="2">${esc(n)}</td><td>${p}</td></tr>`).join('')}</tbody></table>
+      <h4>Prediction vs flight</h4><table class="data small"><thead><tr><th></th><th>Predicted</th><th>Flown</th></tr></thead><tbody>${cmp.map(c => `<tr><td>${c[0]}</td><td>${c[1]}</td><td><b>${c[2]}</b></td></tr>`).join('')}</tbody></table>
+      <p class="ap">Why might they differ? Think about gusts, the speedbrake, ground effect near the runway, and where your actual lift coefficient ended up.</p></div>
+      <div><div class="ctabs" role="tablist">${['Final approach profile', 'Speed', 'Energy per kg', 'Flight-path angle'].map((t, k) => `<button class="ctab ${k === 0 ? 'on' : ''}" data-c="${k}" role="tab">${t}</button>`).join('')}</div><div class="ct" id="dct"></div><canvas class="dchart" id="dchart"></canvas>
+      <h4>Timeline</h4><ul class="evs">${s.st.events.filter(e => e.type !== 'info').map(e => `<li class="${e.type}"><span>${fmtT(e.t)}</span>${esc(e.text)}</li>`).join('')}</ul></div></div>
+    <div class="row" style="margin-top:12px"><button class="btn primary" id="dAgain">Fly it again</button><button class="btn" id="dNew">New scenario</button></div>`;
+  let ck = 0;
+  const C = n => window.SIMS.color(n);
+  const draw = () => {
+    const cv = $('#dchart'); if (!cv) return;
+    const T = rec.t;
+    if (ck === 0){
+      const idx = T.map((_, i) => i).filter(i => rec.mode[i] !== 'HAC' && rec.s[i] > -14000 && rec.h[i] != null);
+      $('#dct').textContent = 'Altitude (ft) vs distance from the threshold (km). Dashed: the reference profile.';
+      window.SIMS.drawChart(cv, { x: { label: 'km from threshold' }, y: { label: 'ft', min: 0 }, series: [{ pts: idx.map(i => [rec.s[i] / 1000, rec.href[i] == null ? null : rec.href[i] / K.FT]), color: C('--muted'), dash: [6, 5], name: 'reference' }, { pts: idx.map(i => [rec.s[i] / 1000, rec.h[i] / K.FT]), color: C('--cobalt'), name: 'your flight' }] });
+    } else if (ck === 1){
+      $('#dct').textContent = 'Equivalent airspeed and ground speed (knots) vs time. Lines: 195 KEAS touchdown target, 225 kt tyre limit.';
+      window.SIMS.drawChart(cv, { x: { label: 's' }, y: { label: 'kt', min: 0 }, series: [{ pts: T.map((t, i) => [t, rec.keas[i]]), color: C('--cobalt'), name: 'KEAS' }, { pts: T.map((t, i) => [t, rec.kgs[i]]), color: C('--ink'), name: 'ground speed' }], hlines: [{ y: 195, color: C('--ok') }, { y: 225, color: C('--bad') }] });
+    } else if (ck === 2){
+      $('#dct').textContent = 'Kinetic, potential and total mechanical energy per kilogram (kJ/kg) vs time. Drag removes the total.';
+      window.SIMS.drawChart(cv, { x: { label: 's' }, y: { label: 'kJ/kg', min: 0 }, series: [{ pts: T.map((t, i) => [t, rec.ke[i] + rec.pe[i]]), color: C('--ink'), name: 'total' }, { pts: T.map((t, i) => [t, rec.ke[i]]), color: C('--cobalt'), name: 'kinetic ½v²' }, { pts: T.map((t, i) => [t, rec.pe[i]]), color: C('--muted'), name: 'potential gh' }] });
+    } else {
+      $('#dct').textContent = 'Flight-path angle (degrees, negative = descending) vs time. Lines at −20° and −1.5°.';
+      window.SIMS.drawChart(cv, { x: { label: 's' }, y: { label: '°', min: -30, max: 5 }, series: [{ pts: T.map((t, i) => [t, rec.gam[i]]), color: C('--cobalt'), name: 'γ' }], hlines: [{ y: -20, color: C('--muted') }, { y: -1.5, color: C('--ok') }] });
+    }
+  };
+  deb.querySelectorAll('.ctab').forEach(b => b.onclick = () => { ck = +b.dataset.c; deb.querySelectorAll('.ctab').forEach(x => x.classList.toggle('on', x === b)); draw(); });
+  new ResizeObserver(draw).observe($('#dchart'));
+  $('#dAgain').onclick = () => { window.scrollTo({ top: $('#lstage').getBoundingClientRect().top + window.scrollY - 70 }); startFlight(sc, false); };
+  if (!preview() && !LND.predictions(sc).every(p => (Ls.pred[predKey(sc, p.id)] || {}).ok)) $('#dAgain').disabled = true;
+  $('#dNew').onclick = () => { Ls.code = LND.randomCode(Ls.diff); save(); renderLanding(); window.scrollTo(0, 0); };
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  deb.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+const fmtT = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
 /* ───────── engineering brief ───────── */
 function resultsRows(){
   const r = S.bench.result || {};
-  return [['Peak felt g-load', r.maxG ? `${r.maxG.toFixed(2)} g at ${(r.altG / 1000).toFixed(0)} km` : '—'], ['Peak heating rate', r.q ? `${(r.q / 1000).toFixed(0)} kW/m² at ${(r.altQ / 1000).toFixed(0)} km` : '—'], ['Integrated range (79 → 10 km)', r.range ? `${(r.range / 1000).toLocaleString(undefined, { maximumFractionDigits: 0 })} km in ${(r.time / 60).toFixed(1)} min` : '—'], ['Equilibrium nose temperature', r.T ? `${r.T.toFixed(0)} K (${(r.T - 273).toFixed(0)} °C)` : '—']];
+  return [['Peak felt g-load', r.maxG ? `${r.maxG.toFixed(2)} g at ${(r.altG / 1000).toFixed(0)} km` : '—'], ['Peak heating rate', r.q ? `${(r.q / 1000).toFixed(0)} kW/m² at ${(r.altQ / 1000).toFixed(0)} km` : '—'], ['Integrated range (79 → 10 km)', r.range ? `${(r.range / 1000).toLocaleString(undefined, { maximumFractionDigits: 0 })} km in ${(r.time / 60).toFixed(1)} min` : '—'], ['Equilibrium nose temperature', r.T ? `${r.T.toFixed(0)} K (${(r.T - 273).toFixed(0)} °C)` : '—'], ['Best simulator landing', (S.land && S.land.best) ? `${S.land.best.total}/100, ${S.land.best.rating.split(':')[0]} (${S.land.best.code}, ${S.land.best.rwy})` : '—']];
 }
 function renderBrief(){
   const BR = S.brief;
@@ -537,7 +725,7 @@ function showTeacher(){
   view = { sec: 'teacher' }; $('#mission').hidden = true; const root = $('#teacher'); root.hidden = false;
   if (!keyHTML){
     root.innerHTML = `<div class="tklock gut"><div class="tkcard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-      <h1>Teacher answer key</h1><p class="ap">Every answer, derivation, expected output and model written response, plus grading notes for the brief. Enter the teacher password.</p>
+      <h1>Teacher answer key</h1><p class="ap">Every answer, derivation, expected output and model written response, plus grading notes for the brief. Enter the teacher password. It also unlocks the landing simulator in this browser tab.</p>
       <form id="tkForm" class="row" style="margin-top:14px"><input id="tkPw" type="password" autocomplete="current-password" placeholder="Teacher password" aria-label="Teacher password" required><button class="btn primary" id="tkGo" type="submit">Open key</button></form>
       <p class="ap" id="tkMsg" aria-live="polite"></p><button class="btn" id="tkBack" type="button">← Back to the mission</button></div></div>`;
     $('#tkBack').onclick = () => go('overview'); $('#tkPw').focus();
@@ -545,16 +733,17 @@ function showTeacher(){
       e.preventDefault(); const msg = $('#tkMsg');
       if (!window.crypto?.subtle || !window.TEACHER_KEY){ msg.textContent = 'This browser can\'t open the key.'; return; }
       msg.textContent = 'Checking…';
-      try { keyHTML = await decryptKey($('#tkPw').value.trim()); showTeacher(); } catch (err){ msg.textContent = 'That password didn\'t work. Passwords are case-sensitive.'; $('#tkPw').select(); }
+      try { keyHTML = await decryptKey($('#tkPw').value.trim()); setTeacherMode(true); showTeacher(); } catch (err){ msg.textContent = 'That password didn\'t work. Passwords are case-sensitive.'; $('#tkPw').select(); }
     });
     return;
   }
-  root.innerHTML = `<div class="tkbar gut"><div class="wrap row"><h1>Teacher answer key</h1><span style="flex:1"></span><button class="btn" id="tkHome">← Mission</button><button class="btn" id="tkLock">Lock</button></div></div>
+  root.innerHTML = `<div class="tkbar gut"><div class="wrap row"><h1>Teacher answer key</h1><span style="flex:1"></span><button class="btn primary" id="tkLand">Open the landing simulator</button><button class="btn" id="tkHome">← Mission</button><button class="btn" id="tkLock">Lock</button></div></div>
     <div class="tkbody gut"><div class="wrap tkgrid"><nav class="tktoc" aria-label="Contents"><b>Contents</b><ol id="tkToc"></ol></nav><article class="tkdoc" id="tkDoc"></article></div></div>`;
   const doc = $('#tkDoc'); doc.innerHTML = keyHTML;
   doc.querySelectorAll('table').forEach(t => { const w = document.createElement('div'); w.className = 'scroll'; t.parentNode.insertBefore(w, t); w.appendChild(t); });
   doc.querySelectorAll('h2').forEach(h => { const li = document.createElement('li'), b = document.createElement('button'); b.type = 'button'; b.textContent = h.textContent; b.onclick = () => h.scrollIntoView({ behavior: 'smooth', block: 'start' }); li.appendChild(b); $('#tkToc').appendChild(li); });
-  $('#tkHome').onclick = () => go('overview'); $('#tkLock').onclick = () => { keyHTML = null; showTeacher(); };
+  $('#tkHome').onclick = () => go('overview'); $('#tkLock').onclick = () => { keyHTML = null; setTeacherMode(false); showTeacher(); };
+  $('#tkLand').onclick = () => go('land');
 }
 $('#teacherLink').onclick = e => { e.preventDefault(); go('teacher'); };
 $('#tkBtn').onclick = e => { e.preventDefault(); go('teacher'); };
